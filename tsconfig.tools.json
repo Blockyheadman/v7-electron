@@ -1,0 +1,8 @@
+{
+"include": ["tools/**/*"],
+    "compilerOptions": {
+        "noEmit": true,
+        "types": ["node"],
+        "allowImportingTsExtensions": true
+    },
+}

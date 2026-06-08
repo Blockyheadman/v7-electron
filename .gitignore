@@ -11,3 +11,4 @@ src/renderer/**
 tmp/**
 package.json
 tsconfig.app.json
+yarn.lock

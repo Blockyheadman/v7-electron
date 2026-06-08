@@ -6,7 +6,7 @@ out
 *.log*
 .env
 
-# added for my sake
+# added for this specific project
 src/renderer/**
 tmp/**
 package.json

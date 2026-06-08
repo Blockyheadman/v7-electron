@@ -191,8 +191,10 @@ async function handlePackageDependencies(
             }
         } else {
             // if the dependency doesn't have a conflicting dependency
-            // adds the dependency to the list in the matching area from incoming
             if (rootDependencyList.type === tmpDependencyList.type) {
+                if (rootPkgJSON.dependencies[pkgName] || rootPkgJSON.devDependencies[pkgName])
+                    continue;
+
                 console.log(
                     `Adding package '${pkgName}' from incoming to local '${tmpDependencyList.type}'\n`
                 );

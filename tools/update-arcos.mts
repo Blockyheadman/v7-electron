@@ -370,7 +370,7 @@ FSCopy(resolve(tmpPath, 'package.json'), rendererPackageJSONPath);
 FSCopy(resolve(tmpPath, 'tsconfig.app.json'), rootAppTSConfigPath);
 
 if (!fs.existsSync(resolve(process.cwd(), '.env'))) {
-    FSCopy(resolve(tmpPath, '.env'), resolve(process.cwd(), '.env'));
+    FSCopy(resolve(tmpPath, '.env.example'), resolve(process.cwd(), '.env'));
 }
 
 await updatePackageJSON(options);

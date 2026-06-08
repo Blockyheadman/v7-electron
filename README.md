@@ -1,20 +1,32 @@
 # v7-electron
 
-An Electron application with Svelte and TypeScript
+ArcOS as an electron app.
 
-## Recommended IDE Setup
+## NOTE:
 
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode)
+**BE SURE TO READ ALL PRE-INSTALL AND INSTALL INSTRUCTIONS WHEN
+ATTEMPTING TO RUN/BUILD**
+
+If you're unable to build, you likely missed a step. If it continues to
+fail even after completing the steps correctly, then you can create an
+issue.
 
 ## KNOWN ISSUES
 
-After getting this to work, I do know about a problem with `svelte-splitpanes` where it tries to reference something that doesn't exist.
-ArcOS uses an older version of the package that doesn't support the new reference so currently the fix is to remove the `^` in the
-version of that package and it should run perfect afterwards
+As of `v7-electron` version `1.0.0` or `update-arcos` version `1.0.0`:
+
+There is a problem with the `svelte-splitpanes` dependency where it
+tries to reference a module alias that doesn't exist.
+
+ArcOS uses an older version of the package that doesn't use the
+aforementioned module alias. Currently, the fix is to remove the
+`^` in the version of that package and it should run afterwards.
 
 ## Project Setup
 
 ### Pre-Install
+
+Copy the `base.package.json` file and rename it to `package.json`
 
 ```bash
 $ cp base.package.json package.json
@@ -22,9 +34,16 @@ $ cp base.package.json package.json
 
 ### Install
 
+Install the base dependencies first, then run the helper tool
+`update-arcos` to grab the needed dependencies for ArcOS in electron.
+
+It will take you through whether you want to upgrade or downgrade dependencies.
+It's recommended you downgrade **AND** upgrade the packages to match the
+incoming versions. This can be done automatically with the `--accept-deps-upgrade`and `--decline-deps-upgrade` flags, or `--au` and `--ad` for short.
+
 ```bash
 $ yarn
-$ yarn update-arcos --dd
+$ yarn update-arcos
 ```
 
 ### Development

@@ -286,23 +286,19 @@ Is it a compatible JavaScript package manager?\n`);
 
 if (!fs.existsSync(resolve(process.cwd(), 'package.json'))) {
     console.error(
-        `This tool shouldn't be run outside the root directory.
-Try running this with your package manager.`
+        `\nThis tool shouldn't be run outside the root directory.
+Try running this with your package manager.\n`
     );
     process.exit(1);
 }
 
 const options = program
     .name('yarn update-arcos')
-    .description('Updates ArcOS for electron.')
+    .description("Updates ArcOS and it's dependencies for v7-Electron.")
+    .option('-p, --package-manager <package manager>', 'Sets the package manager to use.')
     .option(
         '--au, --accept-deps-upgrade',
         'Accepts dependency upgrade confirmation when conflicts occur.',
-        false
-    )
-    .option(
-        '--ad, --accept-deps-downgrade',
-        'Accepts dependency downgrade confirmation when conflicts occur.',
         false
     )
     .option(
@@ -311,22 +307,37 @@ const options = program
         false
     )
     .option(
+        '--ad, --accept-deps-downgrade',
+        'Accepts dependency downgrade confirmation when conflicts occur.',
+        false
+    )
+    .option(
         '--dd, --decline-deps-downgrade',
         'Declines dependency downgrade confirmation when conflicts occur.',
         false
     )
-    .option('-p, --package-manager <package manager>', 'Sets the package manager to use.')
     .option('-d, --debug', 'Enables debug printing.', false)
+    .version('1.0.0', '-v, --ver', 'Outputs the current version.')
     .parse()
     .opts();
 
 if (getPackageManager() === 'unknown' && !options.packageManager) {
     console.error(
-        `The package manager you're using is either not supported by this checker or the project is not set-up yet.
+        `\nThe package manager you're using is either not supported by this checker or the project is not set-up yet.
 You can specify your package manager with '-p' or '--package-manager' and then the package manager name as it is used in the terminal.
-Ex: 'packagemanager run update-arcos -p packagemanager'`
+Ex: 'packagemanager run update-arcos -p packagemanager'\n`
     );
     process.exit(2);
+}
+
+if (options.acceptDepsUpgrade && options.declineDepsUpgrade) {
+    console.error('\nYou cannot both accept and decline dependency upgrades.\n');
+    process.exit(3);
+}
+
+if (options.acceptDepsDowngrade && options.declineDepsDowngrade) {
+    console.error('\nYou cannot both accept and decline dependency downgrades.\n');
+    process.exit(4);
 }
 
 if (options.debug) printDebug = true;

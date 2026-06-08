@@ -353,14 +353,21 @@ const rendererPath = resolve(process.cwd(), 'src/renderer');
 const rendererSrcPath = resolve(rendererPath, 'src');
 const rendererPublicPath = resolve(rendererPath, 'public');
 const rendererIndexhtmlPath = resolve(rendererPath, 'index.html');
+const rootAppTSConfigPath = resolve(process.cwd(), 'tsconfig.app.json');
+const rendererPackageJSONPath = resolve(rendererPath, 'package.json');
 
 conditionalFSRemove(rendererSrcPath);
 conditionalFSRemove(rendererPublicPath);
 conditionalFSRemove(rendererIndexhtmlPath);
+conditionalFSRemove(rendererPackageJSONPath);
+conditionalFSRemove(rootAppTSConfigPath);
 
 FSCopy(resolve(tmpPath, 'src'), rendererSrcPath);
 FSCopy(resolve(tmpPath, 'public'), rendererPublicPath);
 FSCopy(resolve(tmpPath, 'index.html'), rendererIndexhtmlPath);
+FSCopy(resolve(tmpPath, 'package.json'), rendererPackageJSONPath);
+
+FSCopy(resolve(tmpPath, 'tsconfig.app.json'), rootAppTSConfigPath);
 
 if (!fs.existsSync(resolve(process.cwd(), '.env'))) {
     FSCopy(resolve(tmpPath, '.env'), resolve(process.cwd(), '.env'));

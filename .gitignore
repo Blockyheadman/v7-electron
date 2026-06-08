@@ -10,3 +10,4 @@ out
 src/renderer/**
 tmp/**
 package.json
+tsconfig.app.json

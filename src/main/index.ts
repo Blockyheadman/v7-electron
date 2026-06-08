@@ -91,7 +91,7 @@ function createWindow(): void {
             mainWindow.setFullScreen(true);
         }
 
-        if (!app.isPackaged) toggleDevTools();
+        // if (!app.isPackaged) toggleDevTools();
 
         mainWindow.show();
     });

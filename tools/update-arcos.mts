@@ -23,7 +23,7 @@ function getPackageManager() {
     return 'unknown';
 }
 
-async function runGitClone() {
+async function runGitClone(tmpPath: fs.PathLike) {
     const git = spawn('git', ['clone', 'https://github.com/Izk-ArcOS/v7.git', './tmp']);
 
     git.stdout.on('data', (data) => {
@@ -37,7 +37,7 @@ async function runGitClone() {
     git.on('error', (err) => {
         console.error("Failed to start 'git'. Is it installed?");
         console.error(err);
-        process.exit(1);
+        process.exit(5);
     });
 
     const [code] = await once(git, 'close');
@@ -46,8 +46,62 @@ async function runGitClone() {
         console.log("'tmp' directory already exists. Removing and rerunning 'git clone'.");
 
         fs.rmSync(tmpPath, { recursive: true });
-        await runGitClone();
+        await runGitClone(tmpPath);
     }
+
+    debugPrint('\nINSTALLING DEPS FOR TMP SOURCE\n-----');
+
+    if (getPackageManager() !== 'yarn') {
+        console.error(`Failed to install packages for tmp source. Removing source folder.
+Is yarn installed?`);
+        conditionalFSRemove(tmpPath);
+        process.exit(6);
+    }
+
+    const installPackages = spawn('yarn', ['install'], {
+        cwd: tmpPath.toString()
+    });
+
+    installPackages.stdout.on('data', (data) => {
+        process.stdout.write(data);
+    });
+
+    installPackages.stderr.on('data', (data) => {
+        process.stderr.write(data);
+    });
+
+    installPackages.on('error', (err) => {
+        console.error('Failed to install packages for tmp source. Removing source folder.');
+        console.error(err);
+        conditionalFSRemove(tmpPath);
+        process.exit(7);
+    });
+
+    await once(installPackages, 'close');
+    debugPrint('-----');
+
+    debugPrint('\nBUILDING TMP SOURCE\n-----');
+    const buildSource = spawn('yarn', ['build', '--', '-b', '-c'], {
+        cwd: tmpPath.toString()
+    });
+
+    buildSource.stdout.on('data', (data) => {
+        process.stdout.write(data);
+    });
+
+    buildSource.stderr.on('data', (data) => {
+        process.stderr.write(data);
+    });
+
+    buildSource.on('error', (err) => {
+        console.error('Failed to build source project. Removing source folder.');
+        console.error(err);
+        conditionalFSRemove(tmpPath);
+        process.exit(8);
+    });
+
+    await once(buildSource, 'close');
+    debugPrint('-----');
 }
 
 function conditionalFSRemove(source: fs.PathLike) {
@@ -346,7 +400,7 @@ if (options.debug) printDebug = true;
 
 const tmpPath = resolve(process.cwd(), 'tmp');
 
-await runGitClone();
+await runGitClone(tmpPath);
 
 const rendererPath = resolve(process.cwd(), 'src/renderer');
 

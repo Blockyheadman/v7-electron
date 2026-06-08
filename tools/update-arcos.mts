@@ -1,17 +1,19 @@
-import { program } from 'commander';
+import { type OptionValues, program } from 'commander';
 import { spawn } from 'child_process';
 import process from 'process';
 import path from 'path';
 import { resolve } from 'path';
 import * as fs from 'fs';
 import { once } from 'events';
-import {
-    type PackageJSONDependencyList,
-    type Maybe,
-    type PackageJSON
-    // type PackageJSONDependencies
-} from './types.ts';
+import { type PackageJSONDependencyList, type Maybe, type PackageJSON } from './types.ts';
 import * as readline from 'readline/promises';
+
+// this should NOT be manually updated
+let debugPrint = false;
+
+function printDebug(message?: any, ...optionalParams: any[]) {
+    if (debugPrint) console.debug(message, ...optionalParams);
+}
 
 async function runGitClone() {
     const git = spawn('git', ['clone', 'https://github.com/Izk-ArcOS/v7.git', './tmp']);
@@ -68,78 +70,123 @@ function FSCopy(source: fs.PathLike, destination: fs.PathLike) {
     }
 }
 
+async function handlePackageUpdate(
+    rootPkgJSON: PackageJSON,
+    rootDependencyList: PackageJSONDependencyList,
+    tmpDependencyList: PackageJSONDependencyList,
+    pkgName: string,
+    tmpPkgIsNewer: boolean,
+    options: OptionValues
+) {
+    const rl = readline.createInterface({
+        input: process.stdin,
+        output: process.stdout
+    });
+
+    // it's so ugly 😭
+    const response =
+        (tmpPkgIsNewer && options.acceptDepsUpgrade) ||
+        (!tmpPkgIsNewer && options.acceptDepsDowngrade)
+            ? 'y'
+            : options.declineDepsUpgrade || options.declineDepsDowngrade
+              ? 'n'
+              : await rl.question(
+                    `Would you like to ${tmpPkgIsNewer ? 'upgrade' : 'downgrade'} the local package? ([y]es/[n]o): `
+                );
+    rl.close();
+
+    if (response.toLowerCase() === 'y' || response.toLowerCase() === 'yes') {
+        console.log(
+            `${tmpPkgIsNewer ? 'upgrading' : 'downgrading'} package '${pkgName}' from version '${rootDependencyList.list[pkgName]}'`
+        );
+
+        // make a copy of `rootPkgJSON` to modify
+        const rootPkgJSONCopy = structuredClone(rootPkgJSON);
+
+        rootPkgJSONCopy[rootDependencyList.type][pkgName] = tmpDependencyList.list[pkgName];
+
+        //TODO: update package here
+
+        console.log(
+            `updated '${pkgName}' from version '${rootDependencyList.list[pkgName]}' to '${rootPkgJSONCopy[rootDependencyList.type][pkgName]}'`
+        );
+    } else {
+        console.log(
+            `keeping package '${pkgName}' at version '${rootDependencyList.list[pkgName]}'`
+        );
+    }
+}
+
 async function handlePackageDependencies(
-    // tmpDependencyList: PackageJSONDependencies,
-    // rootDependencyList: PackageJSONDependencies,
+    rootPkgJSON: PackageJSON,
     tmpDependencyList: PackageJSONDependencyList,
     rootDependencyList: PackageJSONDependencyList,
-    skipDepsConfirmation: boolean
+    options: OptionValues
 ) {
     for (const pkgName in tmpDependencyList.list) {
-        // check against packages in local json file.
-        // if it conflicts, check version number
-        //   if version number in tmp is newer, replace it in local
-        //   otherwise, ignore it
-        // check if it exists in the other dependencies section
-        // if it conflicts, redo the steps as before
-
         if (rootDependencyList.list[pkgName]) {
-            console.log(`conflict found for package '${pkgName}'.`);
-
             const tmpPkgVerNum = tmpDependencyList.list[pkgName]
                 .slice(tmpDependencyList.list[pkgName].match(/[0-9]/)?.index)
                 .split('.');
             const rootPkgVerNum = rootDependencyList.list[pkgName]
                 .slice(rootDependencyList.list[pkgName].match(/[0-9]/)?.index)
                 .split('.');
-            console.log(`tmp dependency:\t\t`, tmpPkgVerNum);
-            console.log(`local dependency:\t`, rootPkgVerNum);
 
             let tmpPkgIsNewer: Maybe<boolean> = null;
             tmpPkgVerNum.forEach((val, idx, arr) => {
                 if (idx > rootPkgVerNum.length - 1 || tmpPkgIsNewer !== null) return;
 
                 if (val > rootPkgVerNum[idx]) {
-                    console.log('tmp version is newer.');
+                    printDebug(pkgName);
+                    printDebug('incoming version is newer.\n');
                     tmpPkgIsNewer = true;
                 } else if (val < rootPkgVerNum[idx]) {
-                    console.log('local version is newer.');
+                    printDebug(pkgName);
+                    printDebug('local version is newer.\n');
                     tmpPkgIsNewer = false;
+                } else {
+                    printDebug(pkgName);
+                    printDebug('both versions are the same. skipping.\n');
                 }
             });
 
-            if (tmpPkgIsNewer !== null && tmpPkgIsNewer) {
-                const rl = readline.createInterface({
-                    input: process.stdin,
-                    output: process.stdout
-                });
+            if (tmpPkgIsNewer !== null) {
+                console.log(`conflict found for package '${pkgName}'.`);
+                console.log(`local version:   `, rootDependencyList.list[pkgName]);
+                console.log(`incoming version:`, tmpDependencyList.list[pkgName]);
 
-                const response = skipDepsConfirmation
-                    ? 'y'
-                    : await rl.question(
-                          'Would you like to upgrade the local package? ([y]es/[n]o): '
-                      );
-                rl.close();
-
-                if (response.toLowerCase() === 'y' || response.toLowerCase() === 'yes') {
-                    // handle that shit here
-                    console.log('updating local dependency');
-
-                    // hold on i'm starting a git repo
-
-                    // fs.write
+                if (tmpPkgIsNewer) {
+                    await handlePackageUpdate(
+                        rootPkgJSON,
+                        rootDependencyList,
+                        tmpDependencyList,
+                        pkgName,
+                        tmpPkgIsNewer,
+                        options
+                    );
+                } else {
+                    await handlePackageUpdate(
+                        rootPkgJSON,
+                        rootDependencyList,
+                        tmpDependencyList,
+                        pkgName,
+                        tmpPkgIsNewer,
+                        options
+                    );
                 }
+                console.log();
             }
-            console.log();
         }
     }
 }
 
-async function updatePackageJSON(skipDepsConfirmation: boolean) {
+async function updatePackageJSON(options: OptionValues) {
+    if (options.declineDepsUpgrade && options.declineDepsDowngrade) return;
+
     const tmpPkgPath = resolve(tmpPath, 'package.json');
     const rootPkgPath = resolve(process.cwd(), 'package.json');
 
-    console.log("Updating dependencies in 'package.json'..");
+    console.log("Updating dependencies in 'package.json'..\n");
 
     const tmpPkgJSON: PackageJSON = JSON.parse(fs.readFileSync(tmpPkgPath).toString());
     const rootPkgJSON: PackageJSON = JSON.parse(fs.readFileSync(rootPkgPath).toString());
@@ -161,10 +208,10 @@ async function updatePackageJSON(skipDepsConfirmation: boolean) {
         type: 'devDependencies'
     };
 
-    await handlePackageDependencies(tmpDependencies, rootDependencies, skipDepsConfirmation);
-    await handlePackageDependencies(tmpDependencies, rootDevDependencies, skipDepsConfirmation);
-    await handlePackageDependencies(tmpDevDependencies, rootDependencies, skipDepsConfirmation);
-    await handlePackageDependencies(tmpDevDependencies, rootDevDependencies, skipDepsConfirmation);
+    await handlePackageDependencies(rootPkgJSON, tmpDependencies, rootDependencies, options);
+    await handlePackageDependencies(rootPkgJSON, tmpDependencies, rootDevDependencies, options);
+    await handlePackageDependencies(rootPkgJSON, tmpDevDependencies, rootDependencies, options);
+    await handlePackageDependencies(rootPkgJSON, tmpDevDependencies, rootDevDependencies, options);
 }
 
 if (process.cwd() !== resolve(import.meta.dirname, '..')) {
@@ -176,13 +223,35 @@ if (process.cwd() !== resolve(import.meta.dirname, '..')) {
 const options = program
     .name('yarn update-arcos')
     .description('Updates ArcOS for electron.')
-    .option('-s, --skip-deps-confirm', 'Skips dependency confirmation when conflicts occur.', false)
+    .option(
+        '--au, --accept-deps-upgrade',
+        'Accepts dependency upgrade confirmation when conflicts occur.',
+        false
+    )
+    .option(
+        '--ad, --accept-deps-downgrade',
+        'Accepts dependency downgrade confirmation when conflicts occur.',
+        false
+    )
+    .option(
+        '--du, --decline-deps-upgrade',
+        'Declines dependency upgrade confirmation when conflicts occur.',
+        false
+    )
+    .option(
+        '--dd, --decline-deps-downgrade',
+        'Declines dependency downgrade confirmation when conflicts occur.',
+        false
+    )
+    .option('-d, --debug', 'Enables debug printing.', false)
     .parse()
     .opts();
 
+if (options.debug) debugPrint = true;
+
 const tmpPath = resolve(process.cwd(), 'tmp');
 
-// await runGitClone();
+await runGitClone();
 
 const rendererPath = resolve(process.cwd(), 'src/renderer');
 
@@ -190,20 +259,20 @@ const rendererSrcPath = resolve(rendererPath, 'src');
 const rendererPublicPath = resolve(rendererPath, 'public');
 const rendererIndexhtmlPath = resolve(rendererPath, 'index.html');
 
-// conditionalFSRemove(rendererSrcPath);
-// conditionalFSRemove(rendererPublicPath);
-// conditionalFSRemove(rendererIndexhtmlPath);
+conditionalFSRemove(rendererSrcPath);
+conditionalFSRemove(rendererPublicPath);
+conditionalFSRemove(rendererIndexhtmlPath);
 
-// FSCopy(resolve(tmpPath, 'src'), rendererSrcPath);
-// FSCopy(resolve(tmpPath, 'public'), rendererPublicPath);
-// FSCopy(resolve(tmpPath, 'index.html'), rendererIndexhtmlPath);
+FSCopy(resolve(tmpPath, 'src'), rendererSrcPath);
+FSCopy(resolve(tmpPath, 'public'), rendererPublicPath);
+FSCopy(resolve(tmpPath, 'index.html'), rendererIndexhtmlPath);
 
-// if (!fs.existsSync(resolve(process.cwd(), '.env'))) {
-//     FSCopy(resolve(tmpPath, '.env'), resolve(process.cwd(), '.env'));
-// }
+if (!fs.existsSync(resolve(process.cwd(), '.env'))) {
+    FSCopy(resolve(tmpPath, '.env'), resolve(process.cwd(), '.env'));
+}
 
-await updatePackageJSON(options.skipDepsConfirm);
+await updatePackageJSON(options);
 
-// conditionalFSRemove(tmpPath);
+conditionalFSRemove(tmpPath);
 
 process.exit(0);

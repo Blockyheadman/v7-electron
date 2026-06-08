@@ -1,5 +1,5 @@
 import { type OptionValues, program } from 'commander';
-import { spawn } from 'child_process';
+import { spawn, type SpawnOptionsWithoutStdio, spawnSync } from 'child_process';
 import process from 'process';
 import path from 'path';
 import { resolve } from 'path';
@@ -7,6 +7,7 @@ import * as fs from 'fs';
 import { once } from 'events';
 import { type PackageJSONDependencyList, type Maybe, type PackageJSON } from './types.ts';
 import * as readline from 'readline/promises';
+import { select } from '@inquirer/prompts';
 
 // this should NOT be manually updated
 let printDebug = false;
@@ -23,31 +24,97 @@ function getPackageManager() {
     return 'unknown';
 }
 
-async function runGitClone(tmpPath: fs.PathLike) {
-    const git = spawn('git', ['clone', 'https://github.com/Izk-ArcOS/v7.git', './tmp']);
+async function runCommand(
+    command: string,
+    args: string[] | undefined,
+    commandOpts: SpawnOptionsWithoutStdio | undefined,
+    onError: (err: Error) => void
+) {
+    const cmd = spawn(command, args, commandOpts);
 
-    git.stdout.on('data', (data) => {
+    cmd.stdout.on('data', (data) => {
         process.stdout.write(data);
     });
 
-    git.stderr.on('data', (data) => {
+    cmd.stderr.on('data', (data) => {
         process.stderr.write(data);
     });
 
-    git.on('error', (err) => {
-        console.error("Failed to start 'git'. Is it installed?");
-        console.error(err);
-        process.exit(5);
+    cmd.on('error', onError);
+
+    const [code] = await once(cmd, 'close');
+    return code;
+}
+
+async function selectBranch(options: OptionValues) {
+    if (!options.branchSelector && !options.useMainBranch && !options.useBetaBranch) return;
+
+    const gitBranchListRemote = spawnSync('git', ['branch', '-qlr'], {
+        cwd: tmpPath.toString()
     });
 
-    const [code] = await once(git, 'close');
+    const gitBranchHeadName = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
+        cwd: tmpPath.toString()
+    })
+        .stdout.toString()
+        .trim();
+
+    const remoteBranches = gitBranchListRemote.stdout
+        .toString()
+        .replaceAll('  ', '')
+        .replace(/\n$/, '')
+        .replaceAll('origin/', '')
+        .split('\n')
+        .slice(1);
+
+    const answer = options.useMainBranch
+        ? 'main'
+        : options.useBetaBranch
+          ? 'beta'
+          : await select({
+                message: 'Select the branch to copy:',
+                choices: remoteBranches.map((branch) => ({
+                    name: branch,
+                    value: branch,
+                    description: `v7 remote branch: '${branch}'`
+                })),
+                default: gitBranchHeadName
+            });
+
+    await runCommand(
+        'git',
+        ['switch', answer],
+        {
+            cwd: tmpPath.toString()
+        },
+        (err) => {
+            console.error("Couldn't switch git branch.");
+            console.error(err);
+            process.exit(-1);
+        }
+    );
+}
+
+async function runGitClone(options: OptionValues, tmpPath: fs.PathLike) {
+    const code = await runCommand(
+        'git',
+        ['clone', 'https://github.com/Izk-ArcOS/v7.git', './tmp'],
+        undefined,
+        (err) => {
+            console.error("Failed to start 'git'. Is it installed?");
+            console.error(err);
+            process.exit(-1);
+        }
+    );
 
     if (code === 128) {
         console.log("'tmp' directory already exists. Removing and rerunning 'git clone'.");
 
         fs.rmSync(tmpPath, { recursive: true });
-        await runGitClone(tmpPath);
+        await runGitClone(options, tmpPath);
     }
+
+    await selectBranch(options);
 
     debugPrint('\nINSTALLING DEPS FOR TMP SOURCE\n-----');
 
@@ -55,52 +122,24 @@ async function runGitClone(tmpPath: fs.PathLike) {
         console.error(`Failed to install packages for tmp source. Removing source folder.
 Is yarn installed?`);
         conditionalFSRemove(tmpPath);
-        process.exit(6);
+        process.exit(-1);
     }
 
-    const installPackages = spawn('yarn', ['install'], {
-        cwd: tmpPath.toString()
-    });
-
-    installPackages.stdout.on('data', (data) => {
-        process.stdout.write(data);
-    });
-
-    installPackages.stderr.on('data', (data) => {
-        process.stderr.write(data);
-    });
-
-    installPackages.on('error', (err) => {
+    await runCommand('yarn', ['install'], { cwd: tmpPath.toString() }, (err) => {
         console.error('Failed to install packages for tmp source. Removing source folder.');
         console.error(err);
         conditionalFSRemove(tmpPath);
-        process.exit(7);
+        process.exit(-1);
     });
-
-    await once(installPackages, 'close');
     debugPrint('-----');
 
     debugPrint('\nBUILDING TMP SOURCE\n-----');
-    const buildSource = spawn('yarn', ['build', '--', '-b', '-c'], {
-        cwd: tmpPath.toString()
-    });
-
-    buildSource.stdout.on('data', (data) => {
-        process.stdout.write(data);
-    });
-
-    buildSource.stderr.on('data', (data) => {
-        process.stderr.write(data);
-    });
-
-    buildSource.on('error', (err) => {
+    await runCommand('yarn', ['build', '--', '-b', '-c'], { cwd: tmpPath.toString() }, (err) => {
         console.error('Failed to build source project. Removing source folder.');
         console.error(err);
         conditionalFSRemove(tmpPath);
-        process.exit(8);
+        process.exit(-1);
     });
-
-    await once(buildSource, 'close');
     debugPrint('-----');
 }
 
@@ -318,26 +357,18 @@ async function updatePackageJSON(options: OptionValues) {
     );
 
     console.log('Installing packages..\n');
-
-    const installPackages = spawn(options.packageManager ?? getPackageManager(), ['install']);
-
-    installPackages.stdout.on('data', (data) => {
-        process.stdout.write(data);
-    });
-
-    installPackages.stderr.on('data', (data) => {
-        process.stderr.write(data);
-    });
-
-    installPackages.on('error', (err) => {
-        console.error('Uh oh!\n-----');
-        console.error(err);
-        console.error(`\nThe package manager you tried to use couldn't update or install any packages.
+    await runCommand(
+        options.packageManager ?? getPackageManager(),
+        ['install'],
+        undefined,
+        (err) => {
+            console.error('Uh oh!\n-----');
+            console.error(err);
+            console.error(`\nThe package manager you tried to use couldn't update or install any packages.
 Is it a compatible JavaScript package manager?\n`);
-        process.exit(1);
-    });
-
-    await once(installPackages, 'close');
+            process.exit(-1);
+        }
+    );
 }
 
 if (!fs.existsSync(resolve(process.cwd(), 'package.json'))) {
@@ -345,7 +376,7 @@ if (!fs.existsSync(resolve(process.cwd(), 'package.json'))) {
         `\nThis tool shouldn't be run outside the root directory.
 Try running this with your package manager.\n`
     );
-    process.exit(1);
+    process.exit(-1);
 }
 
 const options = program
@@ -372,8 +403,19 @@ const options = program
         'Declines dependency downgrade confirmation when conflicts occur.',
         false
     )
+    .option('-b, --branch-selector', 'Shows the branch selector when updating.', false)
+    .option(
+        '--main, --use-main-branch',
+        "Uses the main branch instead of the default 'development' branch.",
+        false
+    )
+    .option(
+        '--beta, --use-beta-branch',
+        "Uses the beta branch instead of the default 'development' branch.",
+        false
+    )
     .option('-d, --debug', 'Enables debug printing.', false)
-    .version('1.0.0', '-v, --ver', 'Outputs the current version.')
+    .version('1.1.0', '-v, --ver', 'Outputs the current version.')
     .parse()
     .opts();
 
@@ -383,24 +425,29 @@ if (getPackageManager() === 'unknown' && !options.packageManager) {
 You can specify your package manager with '-p' or '--package-manager' and then the package manager name as it is used in the terminal.
 Ex: 'packagemanager run update-arcos -p packagemanager'\n`
     );
-    process.exit(2);
+    process.exit(-1);
 }
 
 if (options.acceptDepsUpgrade && options.declineDepsUpgrade) {
     console.error('\nYou cannot both accept and decline dependency upgrades.\n');
-    process.exit(3);
+    process.exit(-1);
 }
 
 if (options.acceptDepsDowngrade && options.declineDepsDowngrade) {
     console.error('\nYou cannot both accept and decline dependency downgrades.\n');
-    process.exit(4);
+    process.exit(-1);
+}
+
+if (options.useMainBranch && options.useBetaBranch) {
+    console.error('\nYou cannot pick multiple branches to clone.\n');
+    process.exit(-1);
 }
 
 if (options.debug) printDebug = true;
 
 const tmpPath = resolve(process.cwd(), 'tmp');
 
-await runGitClone(tmpPath);
+await runGitClone(options, tmpPath);
 
 const rendererPath = resolve(process.cwd(), 'src/renderer');
 

@@ -9,21 +9,29 @@ import { type PackageJSONDependencyList, type Maybe, type PackageJSON } from './
 import * as readline from 'readline/promises';
 
 // this should NOT be manually updated
-let debugPrint = false;
+let printDebug = false;
 
-function printDebug(message?: any, ...optionalParams: any[]) {
-    if (debugPrint) console.debug(message, ...optionalParams);
+function debugPrint(message?: any, ...optionalParams: any[]) {
+    if (printDebug) console.debug(message, ...optionalParams);
+}
+
+function getPackageManager() {
+    if (fs.existsSync(resolve(process.cwd(), 'package-lock.json'))) return 'npm';
+    if (fs.existsSync(resolve(process.cwd(), 'pnpm-lock.yaml'))) return 'pnpm';
+    if (fs.existsSync(resolve(process.cwd(), 'yarn.lock'))) return 'yarn';
+    if (fs.existsSync(resolve(process.cwd(), 'bun.lock'))) return 'bun';
+    return 'unknown';
 }
 
 async function runGitClone() {
     const git = spawn('git', ['clone', 'https://github.com/Izk-ArcOS/v7.git', './tmp']);
 
     git.stdout.on('data', (data) => {
-        console.log(`git:`, data.toString());
+        process.stdout.write(data);
     });
 
     git.stderr.on('data', (data) => {
-        console.error(`git:`, data.toString());
+        process.stderr.write(data);
     });
 
     git.on('error', (err) => {
@@ -71,6 +79,7 @@ function FSCopy(source: fs.PathLike, destination: fs.PathLike) {
 }
 
 async function handlePackageUpdate(
+    rootPkgPath: string,
     rootPkgJSON: PackageJSON,
     rootDependencyList: PackageJSONDependencyList,
     tmpDependencyList: PackageJSONDependencyList,
@@ -88,36 +97,38 @@ async function handlePackageUpdate(
         (tmpPkgIsNewer && options.acceptDepsUpgrade) ||
         (!tmpPkgIsNewer && options.acceptDepsDowngrade)
             ? 'y'
-            : options.declineDepsUpgrade || options.declineDepsDowngrade
+            : (tmpPkgIsNewer && options.declineDepsUpgrade) ||
+                (!tmpPkgIsNewer && options.declineDepsDowngrade)
               ? 'n'
               : await rl.question(
-                    `Would you like to ${tmpPkgIsNewer ? 'upgrade' : 'downgrade'} the local package? ([y]es/[n]o): `
+                    `\nWould you like to ${tmpPkgIsNewer ? 'upgrade' : 'downgrade'} the local package? ([y]es/[n]o): `
                 );
     rl.close();
+    console.log();
 
     if (response.toLowerCase() === 'y' || response.toLowerCase() === 'yes') {
-        console.log(
+        debugPrint(
             `${tmpPkgIsNewer ? 'upgrading' : 'downgrading'} package '${pkgName}' from version '${rootDependencyList.list[pkgName]}'`
         );
 
+        const oldVersion = rootDependencyList.list[pkgName];
+
         // make a copy of `rootPkgJSON` to modify
-        const rootPkgJSONCopy = structuredClone(rootPkgJSON);
-
-        rootPkgJSONCopy[rootDependencyList.type][pkgName] = tmpDependencyList.list[pkgName];
-
-        //TODO: update package here
+        rootPkgJSON[rootDependencyList.type][pkgName] = tmpDependencyList.list[pkgName];
+        fs.writeFileSync(rootPkgPath, JSON.stringify(rootPkgJSON, null, 4));
 
         console.log(
-            `updated '${pkgName}' from version '${rootDependencyList.list[pkgName]}' to '${rootPkgJSONCopy[rootDependencyList.type][pkgName]}'`
+            `Successfully ${tmpPkgIsNewer ? 'upgraded' : 'downgraded'} '${pkgName}' version from '${oldVersion}' to '${rootDependencyList.list[pkgName]}'`
         );
     } else {
         console.log(
-            `keeping package '${pkgName}' at version '${rootDependencyList.list[pkgName]}'`
+            `Keeping package '${pkgName}' at version '${rootDependencyList.list[pkgName]}'`
         );
     }
 }
 
 async function handlePackageDependencies(
+    rootPkgPath: string,
     rootPkgJSON: PackageJSON,
     tmpDependencyList: PackageJSONDependencyList,
     rootDependencyList: PackageJSONDependencyList,
@@ -137,16 +148,16 @@ async function handlePackageDependencies(
                 if (idx > rootPkgVerNum.length - 1 || tmpPkgIsNewer !== null) return;
 
                 if (val > rootPkgVerNum[idx]) {
-                    printDebug(pkgName);
-                    printDebug('incoming version is newer.\n');
+                    debugPrint(pkgName);
+                    debugPrint('incoming version is newer.\n');
                     tmpPkgIsNewer = true;
                 } else if (val < rootPkgVerNum[idx]) {
-                    printDebug(pkgName);
-                    printDebug('local version is newer.\n');
+                    debugPrint(pkgName);
+                    debugPrint('local version is newer.\n');
                     tmpPkgIsNewer = false;
                 } else {
-                    printDebug(pkgName);
-                    printDebug('both versions are the same. skipping.\n');
+                    debugPrint(pkgName);
+                    debugPrint('both versions are the same. skipping.\n');
                 }
             });
 
@@ -157,6 +168,7 @@ async function handlePackageDependencies(
 
                 if (tmpPkgIsNewer) {
                     await handlePackageUpdate(
+                        rootPkgPath,
                         rootPkgJSON,
                         rootDependencyList,
                         tmpDependencyList,
@@ -166,6 +178,7 @@ async function handlePackageDependencies(
                     );
                 } else {
                     await handlePackageUpdate(
+                        rootPkgPath,
                         rootPkgJSON,
                         rootDependencyList,
                         tmpDependencyList,
@@ -175,6 +188,17 @@ async function handlePackageDependencies(
                     );
                 }
                 console.log();
+            }
+        } else {
+            // if the dependency doesn't have a conflicting dependency
+            // adds the dependency to the list in the matching area from incoming
+            if (rootDependencyList.type === tmpDependencyList.type) {
+                console.log(
+                    `Adding package '${pkgName}' from incoming to local '${tmpDependencyList.type}'\n`
+                );
+
+                rootPkgJSON[rootDependencyList.type][pkgName] = tmpDependencyList.list[pkgName];
+                fs.writeFileSync(rootPkgPath, JSON.stringify(rootPkgJSON, null, 4));
             }
         }
     }
@@ -208,16 +232,64 @@ async function updatePackageJSON(options: OptionValues) {
         type: 'devDependencies'
     };
 
-    await handlePackageDependencies(rootPkgJSON, tmpDependencies, rootDependencies, options);
-    await handlePackageDependencies(rootPkgJSON, tmpDependencies, rootDevDependencies, options);
-    await handlePackageDependencies(rootPkgJSON, tmpDevDependencies, rootDependencies, options);
-    await handlePackageDependencies(rootPkgJSON, tmpDevDependencies, rootDevDependencies, options);
+    await handlePackageDependencies(
+        rootPkgPath,
+        rootPkgJSON,
+        tmpDependencies,
+        rootDependencies,
+        options
+    );
+    await handlePackageDependencies(
+        rootPkgPath,
+        rootPkgJSON,
+        tmpDependencies,
+        rootDevDependencies,
+        options
+    );
+    await handlePackageDependencies(
+        rootPkgPath,
+        rootPkgJSON,
+        tmpDevDependencies,
+        rootDependencies,
+        options
+    );
+    await handlePackageDependencies(
+        rootPkgPath,
+        rootPkgJSON,
+        tmpDevDependencies,
+        rootDevDependencies,
+        options
+    );
+
+    console.log('Installing packages..\n');
+
+    const installPackages = spawn(options.packageManager ?? getPackageManager(), ['install']);
+
+    installPackages.stdout.on('data', (data) => {
+        process.stdout.write(data);
+    });
+
+    installPackages.stderr.on('data', (data) => {
+        process.stderr.write(data);
+    });
+
+    installPackages.on('error', (err) => {
+        console.error('Uh oh!\n-----');
+        console.error(err);
+        console.error(`\nThe package manager you tried to use couldn't update or install any packages.
+Is it a compatible JavaScript package manager?\n`);
+        process.exit(1);
+    });
+
+    await once(installPackages, 'close');
 }
 
-if (process.cwd() !== resolve(import.meta.dirname, '..')) {
-    console.error(`This tool shouldn't be run outside the root directory.
-    Try running this with your package manager`);
-    process.exit();
+if (!fs.existsSync(resolve(process.cwd(), 'package.json'))) {
+    console.error(
+        `This tool shouldn't be run outside the root directory.
+Try running this with your package manager.`
+    );
+    process.exit(1);
 }
 
 const options = program
@@ -243,11 +315,21 @@ const options = program
         'Declines dependency downgrade confirmation when conflicts occur.',
         false
     )
+    .option('-p, --package-manager <package manager>', 'Sets the package manager to use.')
     .option('-d, --debug', 'Enables debug printing.', false)
     .parse()
     .opts();
 
-if (options.debug) debugPrint = true;
+if (getPackageManager() === 'unknown' && !options.packageManager) {
+    console.error(
+        `The package manager you're using is either not supported by this checker or the project is not set-up yet.
+You can specify your package manager with '-p' or '--package-manager' and then the package manager name as it is used in the terminal.
+Ex: 'packagemanager run update-arcos -p packagemanager'`
+    );
+    process.exit(2);
+}
+
+if (options.debug) printDebug = true;
 
 const tmpPath = resolve(process.cwd(), 'tmp');
 

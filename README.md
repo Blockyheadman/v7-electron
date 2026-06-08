@@ -11,7 +11,8 @@ An Electron application with Svelte and TypeScript
 ### Pre-Install
 
 ```bash
-$ mv base.package.json package.json
+$ cp base.package.json package.json
+$ yarn update-arcos --dd
 ```
 
 ### Install

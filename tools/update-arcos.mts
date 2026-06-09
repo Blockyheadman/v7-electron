@@ -95,6 +95,33 @@ async function selectBranch(options: OptionValues) {
     );
 }
 
+async function setupTmpRepo(tmpPath: fs.PathLike) {
+    if (getPackageManager() !== 'yarn') {
+        console.error(`Failed to install packages for tmp source. Removing source folder.
+            Is yarn installed?`);
+        conditionalFSRemove(tmpPath);
+        process.exit(-1);
+    }
+
+    debugPrint('\nINSTALLING DEPS FOR TMP SOURCE\n-----');
+    await runCommand('yarn', ['install'], { cwd: tmpPath.toString() }, (err) => {
+        console.error('Failed to install packages for tmp source. Removing source folder.');
+        console.error(err);
+        conditionalFSRemove(tmpPath);
+        process.exit(-1);
+    });
+    debugPrint('-----');
+
+    debugPrint('\nBUILDING TMP SOURCE\n-----');
+    await runCommand('yarn', ['build', '--', '-b', '-c'], { cwd: tmpPath.toString() }, (err) => {
+        console.error('Failed to build source project. Removing source folder.');
+        console.error(err);
+        conditionalFSRemove(tmpPath);
+        process.exit(-1);
+    });
+    debugPrint('-----');
+}
+
 async function runGitClone(options: OptionValues, tmpPath: fs.PathLike) {
     const code = await runCommand(
         'git',
@@ -116,31 +143,7 @@ async function runGitClone(options: OptionValues, tmpPath: fs.PathLike) {
 
     await selectBranch(options);
 
-    debugPrint('\nINSTALLING DEPS FOR TMP SOURCE\n-----');
-
-    if (getPackageManager() !== 'yarn') {
-        console.error(`Failed to install packages for tmp source. Removing source folder.
-Is yarn installed?`);
-        conditionalFSRemove(tmpPath);
-        process.exit(-1);
-    }
-
-    await runCommand('yarn', ['install'], { cwd: tmpPath.toString() }, (err) => {
-        console.error('Failed to install packages for tmp source. Removing source folder.');
-        console.error(err);
-        conditionalFSRemove(tmpPath);
-        process.exit(-1);
-    });
-    debugPrint('-----');
-
-    debugPrint('\nBUILDING TMP SOURCE\n-----');
-    await runCommand('yarn', ['build', '--', '-b', '-c'], { cwd: tmpPath.toString() }, (err) => {
-        console.error('Failed to build source project. Removing source folder.');
-        console.error(err);
-        conditionalFSRemove(tmpPath);
-        process.exit(-1);
-    });
-    debugPrint('-----');
+    await setupTmpRepo(tmpPath);
 }
 
 function conditionalFSRemove(source: fs.PathLike) {
@@ -382,7 +385,7 @@ Try running this with your package manager.\n`
 const options = program
     .name('yarn update-arcos')
     .description("Updates ArcOS and it's dependencies for v7-Electron.")
-    .option('-p, --package-manager <package manager>', 'Sets the package manager to use.')
+    .option('-p, --package-manager <package-manager>', 'Sets the package manager to use.')
     .option(
         '--au, --accept-deps-upgrade',
         'Accepts dependency upgrade confirmation when conflicts occur.',
@@ -413,6 +416,10 @@ const options = program
         '--beta, --use-beta-branch',
         "Uses the beta branch instead of the default 'development' branch.",
         false
+    )
+    .option(
+        '-s, --source <arcos-source-dir>',
+        'Optionally grab ArcOS source from a local folder instead of cloning it.'
     )
     .option('-d, --debug', 'Enables debug printing.', false)
     .version('1.1.0', '-v, --ver', 'Outputs the current version.')
@@ -447,7 +454,20 @@ if (options.debug) printDebug = true;
 
 const tmpPath = resolve(process.cwd(), 'tmp');
 
-await runGitClone(options, tmpPath);
+if (!options.source) {
+    await runGitClone(options, tmpPath);
+} else {
+    if (!fs.existsSync(resolve(options.source, 'package.json'))) {
+        console.error(`Couldn't find a package.json file.
+Are you pointing to an ArcOS source directory?`);
+        process.exit(-1);
+    }
+
+    conditionalFSRemove(tmpPath);
+    FSCopy(options.source, tmpPath);
+
+    await setupTmpRepo(tmpPath);
+}
 
 const rendererPath = resolve(process.cwd(), 'src/renderer');
 
@@ -456,6 +476,7 @@ const rendererPublicPath = resolve(rendererPath, 'public');
 const rendererIndexhtmlPath = resolve(rendererPath, 'index.html');
 const rendererPackageJSONPath = resolve(rendererPath, 'package.json');
 
+conditionalFSRemove(resolve(rendererPath, 'node_modules'));
 conditionalFSRemove(rendererSrcPath);
 conditionalFSRemove(rendererPublicPath);
 conditionalFSRemove(rendererIndexhtmlPath);

@@ -15,3 +15,16 @@ export type PackageJSON = {
     dependencies: PackageJSONDependencies;
     devDependencies: PackageJSONDependencies;
 };
+
+export type BuildOpts = {
+    packageManager?: string;
+    acceptDepsUpgrade: boolean;
+    declineDepsUpgrade: boolean;
+    acceptDepsDowngrade: boolean;
+    declineDepsDowngrade: boolean;
+    branchSelector: boolean;
+    useMainBranch: boolean;
+    useBetaBranch: boolean;
+    source?: string;
+    debug: boolean;
+};

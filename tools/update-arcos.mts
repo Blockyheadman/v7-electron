@@ -5,15 +5,23 @@ import path from 'path';
 import { resolve } from 'path';
 import * as fs from 'fs';
 import { once } from 'events';
-import { type PackageJSONDependencyList, type Maybe, type PackageJSON } from './types.ts';
+import {
+    type PackageJSONDependencyList,
+    type Maybe,
+    type PackageJSON,
+    type BuildOpts
+} from './types.ts';
 import * as readline from 'readline/promises';
 import { select } from '@inquirer/prompts';
 
 // this should NOT be manually updated
-let printDebug = false;
+let printDebugMsgs = false;
 
-function debugPrint(message?: any, ...optionalParams: any[]) {
-    if (printDebug) console.debug(message, ...optionalParams);
+function printDebug(message?: any, ...optionalParams: any[]) {
+    if (printDebugMsgs) {
+        if (!message) console.debug();
+        else console.debug(message, ...optionalParams);
+    }
 }
 
 function getPackageManager() {
@@ -46,7 +54,7 @@ async function runCommand(
     return code;
 }
 
-async function selectBranch(options: OptionValues) {
+async function selectBranch(options: BuildOpts) {
     if (!options.branchSelector && !options.useMainBranch && !options.useBetaBranch) return;
 
     const gitBranchListRemote = spawnSync('git', ['branch', '-qlr'], {
@@ -103,26 +111,26 @@ async function setupTmpRepo(tmpPath: fs.PathLike) {
         process.exit(-1);
     }
 
-    debugPrint('\nINSTALLING DEPS FOR TMP SOURCE\n-----');
+    printDebug('\nINSTALLING DEPS FOR TMP SOURCE\n-----');
     await runCommand('yarn', ['install'], { cwd: tmpPath.toString() }, (err) => {
         console.error('Failed to install packages for tmp source. Removing source folder.');
         console.error(err);
         conditionalFSRemove(tmpPath);
         process.exit(-1);
     });
-    debugPrint('-----');
+    printDebug('-----');
 
-    debugPrint('\nBUILDING TMP SOURCE\n-----');
+    printDebug('\nBUILDING TMP SOURCE\n-----');
     await runCommand('yarn', ['build', '--', '-b', '-c'], { cwd: tmpPath.toString() }, (err) => {
         console.error('Failed to build source project. Removing source folder.');
         console.error(err);
         conditionalFSRemove(tmpPath);
         process.exit(-1);
     });
-    debugPrint('-----');
+    printDebug('-----');
 }
 
-async function runGitClone(options: OptionValues, tmpPath: fs.PathLike) {
+async function runGitClone(options: BuildOpts, tmpPath: fs.PathLike) {
     const code = await runCommand(
         'git',
         ['clone', 'https://github.com/Izk-ArcOS/v7.git', './tmp'],
@@ -181,7 +189,7 @@ async function handlePackageUpdate(
     tmpDependencyList: PackageJSONDependencyList,
     pkgName: string,
     tmpPkgIsNewer: boolean,
-    options: OptionValues
+    options: BuildOpts
 ) {
     const rl = readline.createInterface({
         input: process.stdin,
@@ -203,7 +211,7 @@ async function handlePackageUpdate(
     console.log();
 
     if (response.toLowerCase() === 'y' || response.toLowerCase() === 'yes') {
-        debugPrint(
+        printDebug(
             `${tmpPkgIsNewer ? 'upgrading' : 'downgrading'} package '${pkgName}' from version '${rootDependencyList.list[pkgName]}'`
         );
 
@@ -228,7 +236,7 @@ async function handlePackageDependencies(
     rootPkgJSON: PackageJSON,
     tmpDependencyList: PackageJSONDependencyList,
     rootDependencyList: PackageJSONDependencyList,
-    options: OptionValues
+    options: BuildOpts
 ) {
     for (const pkgName in tmpDependencyList.list) {
         if (rootDependencyList.list[pkgName]) {
@@ -244,16 +252,16 @@ async function handlePackageDependencies(
                 if (idx > rootPkgVerNum.length - 1 || tmpPkgIsNewer !== null) return;
 
                 if (val > rootPkgVerNum[idx]) {
-                    debugPrint(pkgName);
-                    debugPrint('incoming version is newer.\n');
+                    printDebug(pkgName);
+                    printDebug('incoming version is newer.\n');
                     tmpPkgIsNewer = true;
                 } else if (val < rootPkgVerNum[idx]) {
-                    debugPrint(pkgName);
-                    debugPrint('local version is newer.\n');
+                    printDebug(pkgName);
+                    printDebug('local version is newer.\n');
                     tmpPkgIsNewer = false;
                 } else {
-                    debugPrint(pkgName);
-                    debugPrint('both versions are the same. skipping.\n');
+                    printDebug(pkgName);
+                    printDebug('both versions are the same. skipping.\n');
                 }
             });
 
@@ -302,7 +310,7 @@ async function handlePackageDependencies(
     }
 }
 
-async function updatePackageJSON(options: OptionValues) {
+async function updatePackageJSON(options: BuildOpts) {
     if (options.declineDepsUpgrade && options.declineDepsDowngrade) return;
 
     const tmpPkgPath = resolve(tmpPath, 'package.json');
@@ -424,7 +432,7 @@ const options = program
     .option('-d, --debug', 'Enables debug printing.', false)
     .version('1.1.0', '-v, --ver', 'Outputs the current version.')
     .parse()
-    .opts();
+    .opts() as BuildOpts;
 
 if (getPackageManager() === 'unknown' && !options.packageManager) {
     console.error(
@@ -450,7 +458,7 @@ if (options.useMainBranch && options.useBetaBranch) {
     process.exit(-1);
 }
 
-if (options.debug) printDebug = true;
+printDebugMsgs = options.debug;
 
 const tmpPath = resolve(process.cwd(), 'tmp');
 

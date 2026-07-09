@@ -76,8 +76,8 @@ function createWindow(): void {
         ...(process.platform === 'linux' ? { icon } : {}),
         titleBarStyle: 'hidden',
         frame: false,
-        transparent: true,
-        hasShadow: false,
+        ...(process.platform !== 'linux' ? { transparent: true } : {}),
+        // hasShadow: false,
         webPreferences: {
             preload: join(__dirname, '../preload/index.js'),
             sandbox: false

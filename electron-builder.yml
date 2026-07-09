@@ -37,6 +37,23 @@ mac:
           arch: universal
 dmg:
     artifactName: ${name}-${version}.${ext}
+    background: build/background.png
+    window:
+        x: 130
+        y: 220
+        width: 540
+        height: 380
+    contents:
+        - x: 64
+          y: 178 #158
+          type: file
+        - x: 412
+          y: 178 #158
+          type: link
+          path: /Applications
+    title: ${productName} ${version}
+    iconSize: 64
+    iconTextSize: 12
 linux:
     target:
         - AppImage

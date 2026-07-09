@@ -1,5 +1,6 @@
-import { contextBridge } from 'electron';
+import { contextBridge, ipcRenderer } from 'electron';
 import { electronAPI } from '@electron-toolkit/preload';
+import { Notification as ArcNotification } from '../main/types/arcos';
 
 // Custom APIs for renderer
 const api = {};
@@ -9,7 +10,42 @@ const api = {};
 // just add to the DOM global.
 if (process.contextIsolated) {
     try {
-        contextBridge.exposeInMainWorld('electron', electronAPI);
+        contextBridge.exposeInMainWorld('electron', {
+            closeWindow: () => {
+                ipcRenderer.send('close-window');
+            },
+            minimizeWindow: () => {
+                ipcRenderer.send('minimize-window');
+            },
+            maximizeWindow: () => {
+                ipcRenderer.send('maximize-window');
+            },
+            sendNotification: (data: ArcNotification) => {
+                ipcRenderer.send('send-notification', data);
+            },
+            updateIconProgress: (progress: number, max: number) => {
+                ipcRenderer.send('update-icon-progress', progress, max);
+            },
+            onPowerOff: (callback: () => void) => {
+                ipcRenderer.on('power-off', (_event) => callback());
+            },
+            setCanClose: (canClose: boolean) => {
+                ipcRenderer.send('set-can-close', canClose);
+            },
+            getSystem: (): Promise<NodeJS.Platform> => {
+                return ipcRenderer.invoke('get-system');
+            },
+            handleMaximize: (callback: (isMaximized: boolean) => void) => {
+                ipcRenderer.on('handle-maximize', (_event, isMaximized: boolean) =>
+                    callback(isMaximized)
+                );
+            },
+            handleFullscreen: (callback: (isFullscreen: boolean) => void) => {
+                ipcRenderer.on('handle-fullscreen', (_event, isFullscreen: boolean) =>
+                    callback(isFullscreen)
+                );
+            }
+        });
         contextBridge.exposeInMainWorld('api', api);
     } catch (error) {
         console.error(error);

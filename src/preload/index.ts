@@ -44,6 +44,9 @@ if (process.contextIsolated) {
                 ipcRenderer.on('handle-fullscreen', (_event, isFullscreen: boolean) =>
                     callback(isFullscreen)
                 );
+            },
+            supportIntegration: () => {
+                ipcRenderer.send('support-integration');
             }
         });
         contextBridge.exposeInMainWorld('api', api);

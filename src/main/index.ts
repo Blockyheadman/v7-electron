@@ -4,8 +4,15 @@ import { electronApp, is } from '@electron-toolkit/utils';
 import icon from '../../resources/icon.png?asset';
 import { Notification as ArcNotification } from './types/arcos';
 
-function closeWindow(_event: Electron.IpcMainEvent): void {
-    app.quit();
+let hasElectronIntegration = false;
+let isRemovingFrame = false;
+let disableClose = true;
+
+function closeWindow(event: Electron.IpcMainEvent): void {
+    const mainWindow = BrowserWindow.fromWebContents(event.sender);
+    if (mainWindow) {
+        mainWindow.close();
+    }
 }
 
 function minimizeWindow(event: Electron.IpcMainEvent): void {
@@ -49,14 +56,32 @@ function updateIconProgress(event: Electron.IpcMainEvent, progress: number, max:
     }
 }
 
-let disableClose = true;
-
 function setCanClose(_event: Electron.IpcMainEvent, canClose: boolean) {
     disableClose = !canClose;
 }
 
 function getSystem() {
     return process.platform;
+}
+
+function supportIntegration(event: Electron.IpcMainEvent) {
+    console.log('seeing if integrations are enabled...');
+    if (hasElectronIntegration) return;
+    console.log('enabling integrations...');
+
+    hasElectronIntegration = true;
+
+    const mainWindow = BrowserWindow.fromWebContents(event.sender);
+    if (mainWindow) {
+        isRemovingFrame = true;
+        disableClose = false;
+
+        mainWindow.close();
+        createWindow();
+
+        disableClose = true;
+        isRemovingFrame = false;
+    }
 }
 
 function createWindow(): void {
@@ -74,18 +99,18 @@ function createWindow(): void {
         fullscreenable: true,
         autoHideMenuBar: true,
         ...(process.platform === 'linux' ? { icon } : {}),
-        titleBarStyle: 'hidden',
-        frame: false,
-        ...(process.platform !== 'linux' ? { transparent: true } : {}),
-        // hasShadow: false,
+        ...(isRemovingFrame ? { titleBarStyle: 'hidden' } : { titleBarStyle: 'default' }),
+        ...(isRemovingFrame && process.platform === 'win32' ? { frame: false } : {}),
+        ...(isRemovingFrame && process.platform === 'win32' ? { transparent: true } : {}),
         webPreferences: {
             preload: join(__dirname, '../preload/index.js'),
             sandbox: false
         }
     });
 
+    mainWindow.removeMenu();
     mainWindow.setBackgroundColor('transparent');
-    if (process.platform === 'darwin') {
+    if (hasElectronIntegration && process.platform === 'darwin') {
         mainWindow.setWindowButtonVisibility(false);
     }
 
@@ -106,26 +131,34 @@ function createWindow(): void {
     };
 
     mainWindow.on('close', (event: Electron.Event) => {
-        if (disableClose) {
+        if (hasElectronIntegration && disableClose) {
             event.preventDefault();
             mainWindow.webContents.send('power-off');
         }
     });
 
     mainWindow.on('maximize', () => {
-        mainWindow.webContents.send('handle-maximize', true);
+        if (hasElectronIntegration) {
+            mainWindow.webContents.send('handle-maximize', true);
+        }
     });
 
     mainWindow.on('unmaximize', () => {
-        mainWindow.webContents.send('handle-maximize', false);
+        if (hasElectronIntegration) {
+            mainWindow.webContents.send('handle-maximize', false);
+        }
     });
 
     mainWindow.on('enter-full-screen', () => {
-        mainWindow.webContents.send('handle-fullscreen', true);
+        if (hasElectronIntegration) {
+            mainWindow.webContents.send('handle-fullscreen', true);
+        }
     });
 
     mainWindow.on('leave-full-screen', () => {
-        mainWindow.webContents.send('handle-fullscreen', false);
+        if (hasElectronIntegration) {
+            mainWindow.webContents.send('handle-fullscreen', false);
+        }
     });
 
     mainWindow.webContents.on('before-input-event', (event, input) => {
@@ -156,11 +189,9 @@ function createWindow(): void {
         }
     });
 
-    mainWindow.removeMenu();
-
     mainWindow.on('ready-to-show', () => {
-        const { width, height } = screen.getPrimaryDisplay().workAreaSize;
         if (nativeMode) {
+            const { width, height } = screen.getPrimaryDisplay().workAreaSize;
             mainWindow.setSize(width, height);
             mainWindow.setPosition(0, 0);
             mainWindow.setFullScreen(true);
@@ -181,8 +212,6 @@ function createWindow(): void {
     } else {
         mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
     }
-
-    mainWindow.show();
 }
 
 // app.disableHardwareAcceleration();
@@ -202,6 +231,7 @@ app.whenReady().then(() => {
     ipcMain.on('update-icon-progress', updateIconProgress);
     ipcMain.on('set-can-close', setCanClose);
     ipcMain.handle('get-system', getSystem);
+    ipcMain.on('support-integration', supportIntegration);
 
     createWindow();
 
@@ -216,7 +246,9 @@ app.whenReady().then(() => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') {
-        app.quit();
+    if (!isRemovingFrame) {
+        if (process.platform !== 'darwin') {
+            app.quit();
+        }
     }
 });

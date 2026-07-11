@@ -47,6 +47,9 @@ if (process.contextIsolated) {
             },
             supportIntegration: () => {
                 ipcRenderer.send('support-integration');
+            },
+            isNative: (): Promise<boolean> => {
+                return ipcRenderer.invoke('is-native');
             }
         });
         contextBridge.exposeInMainWorld('api', api);

@@ -4,8 +4,11 @@ import { electronApp, is } from '@electron-toolkit/utils';
 import icon from '../../resources/icon.png?asset';
 import { Notification as ArcNotification } from './types/arcos';
 
+const nativeMode = process.argv.includes('--native');
+
 let hasElectronIntegration = false;
 let isRemovingFrame = false;
+let removeFrame = false;
 let disableClose = true;
 
 function closeWindow(event: Electron.IpcMainEvent): void {
@@ -60,16 +63,14 @@ function setCanClose(_event: Electron.IpcMainEvent, canClose: boolean) {
     disableClose = !canClose;
 }
 
-function getSystem() {
+function getSystem(): NodeJS.Platform {
     return process.platform;
 }
 
 function supportIntegration(event: Electron.IpcMainEvent) {
-    console.log('seeing if integrations are enabled...');
     if (hasElectronIntegration) return;
-    console.log('enabling integrations...');
-
     hasElectronIntegration = true;
+    removeFrame = true;
 
     const mainWindow = BrowserWindow.fromWebContents(event.sender);
     if (mainWindow) {
@@ -82,6 +83,10 @@ function supportIntegration(event: Electron.IpcMainEvent) {
         disableClose = true;
         isRemovingFrame = false;
     }
+}
+
+function isNative(): boolean {
+    return nativeMode;
 }
 
 function createWindow(): void {
@@ -99,9 +104,11 @@ function createWindow(): void {
         fullscreenable: true,
         autoHideMenuBar: true,
         ...(process.platform === 'linux' ? { icon } : {}),
-        ...(isRemovingFrame ? { titleBarStyle: 'hidden' } : { titleBarStyle: 'default' }),
-        ...(isRemovingFrame && process.platform === 'win32' ? { frame: false } : {}),
-        ...(isRemovingFrame && process.platform === 'win32' ? { transparent: true } : {}),
+        ...(nativeMode || removeFrame ? { titleBarStyle: 'hidden' } : { titleBarStyle: 'default' }),
+        // ...(!nativeMode && removeFrame && process.platform === 'win32' ? { frame: false } : {}),
+        // ...(!nativeMode && removeFrame && process.platform === 'win32'
+        //     ? { transparent: true }
+        //     : {}),
         webPreferences: {
             preload: join(__dirname, '../preload/index.js'),
             sandbox: false
@@ -109,14 +116,18 @@ function createWindow(): void {
     });
 
     mainWindow.removeMenu();
-    mainWindow.setBackgroundColor('transparent');
-    if (hasElectronIntegration && process.platform === 'darwin') {
-        mainWindow.setWindowButtonVisibility(false);
+    if (removeFrame) {
+        switch (process.platform) {
+            case 'win32':
+                mainWindow.setBackgroundColor('transparent');
+                break;
+            case 'darwin':
+                mainWindow.setWindowButtonVisibility(false);
+                break;
+        }
     }
 
     // mainWindow.webContents.openDevTools();
-
-    const nativeMode = process.argv.includes('--native');
 
     const toggleFullscreen = () => {
         if (!nativeMode) {
@@ -232,6 +243,7 @@ app.whenReady().then(() => {
     ipcMain.on('set-can-close', setCanClose);
     ipcMain.handle('get-system', getSystem);
     ipcMain.on('support-integration', supportIntegration);
+    ipcMain.handle('is-native', isNative);
 
     createWindow();
 

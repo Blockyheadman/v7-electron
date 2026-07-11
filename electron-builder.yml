@@ -29,10 +29,7 @@ mac:
     notarize: false
     target:
         - target: dmg
-          arch:
-              - x64
-              - arm64
-              - universal
+          arch: universal
         - target: zip
           arch: universal
 dmg:

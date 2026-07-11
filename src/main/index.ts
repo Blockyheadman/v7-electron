@@ -115,6 +115,9 @@ function createWindow(): void {
         }
     });
 
+    // reset for macOS
+    disableClose = true;
+
     mainWindow.removeMenu();
     if (removeFrame) {
         switch (process.platform) {

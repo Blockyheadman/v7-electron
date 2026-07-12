@@ -150,8 +150,6 @@ async function runGitClone(options: BuildOpts, tmpPath: fs.PathLike) {
     }
 
     await selectBranch(options);
-
-    await setupTmpRepo(tmpPath);
 }
 
 function conditionalFSRemove(source: fs.PathLike) {
@@ -473,9 +471,9 @@ Are you pointing to an ArcOS source directory?`);
 
     conditionalFSRemove(tmpPath);
     FSCopy(options.source, tmpPath);
-
-    await setupTmpRepo(tmpPath);
 }
+
+await setupTmpRepo(tmpPath);
 
 const rendererPath = resolve(process.cwd(), 'src/renderer');
 

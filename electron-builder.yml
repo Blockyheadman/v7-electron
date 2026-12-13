@@ -1,5 +1,5 @@
 appId: nl.arcweb.os.electron
-productName: ArcOS v7
+productName: Sacruda v7
 directories:
     buildResources: build
 files:
@@ -13,7 +13,7 @@ files:
 asarUnpack:
     - resources/**
 win:
-    executableName: ArcOS v7
+    executableName: Sacruda v7
 nsis:
     artifactName: ${name}-${version}-setup.${ext}
     shortcutName: ${productName}

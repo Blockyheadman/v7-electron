@@ -5,6 +5,7 @@ import icon from '../../resources/icon.png?asset';
 import { Notification as ArcNotification } from './types/arcos';
 
 const nativeMode = process.argv.includes('--native');
+const partition = 'persist:ReArcv7Electron';
 
 let hasElectronIntegration = false;
 let isRemovingFrame = false;
@@ -98,7 +99,7 @@ function createWindow(): void {
         minHeight: 600,
         backgroundColor: '#000',
         show: false,
-        title: 'ArcOS',
+        title: 'Sacruda',
         center: true,
         resizable: true,
         fullscreenable: true,
@@ -111,7 +112,8 @@ function createWindow(): void {
         //     : {}),
         webPreferences: {
             preload: join(__dirname, '../preload/index.js'),
-            sandbox: false
+            sandbox: false,
+            partition: partition
         }
     });
 
@@ -236,7 +238,7 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
     // Set app user model id for windows
-    electronApp.setAppUserModelId('nl.izk-arcos.v7-desktop');
+    electronApp.setAppUserModelId('nl.izk-sacruda.v7-desktop');
 
     ipcMain.on('close-window', closeWindow);
     ipcMain.on('minimize-window', minimizeWindow);
@@ -262,8 +264,6 @@ app.whenReady().then(() => {
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
     if (!isRemovingFrame) {
-        if (process.platform !== 'darwin') {
-            app.quit();
-        }
+        app.quit();
     }
 });

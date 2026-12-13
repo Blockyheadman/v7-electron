@@ -1,6 +1,6 @@
 # v7-electron
 
-ArcOS as an electron app.
+Sacruda as an electron app.
 
 ## NOTE:
 
@@ -14,10 +14,10 @@ even after completing the steps correctly, then you can create an issue.
 
 As of `v7-electron` version `1.0.0` or `update-arcos` version `1.0.0`:
 
-There is a problem with ArcOS `svelte-splitpanes` dependency where it tries to
+There is a problem with Sacruda `svelte-splitpanes` dependency where it tries to
 reference a vite module alias that doesn't exist.
 
-ArcOS uses an older version of the package that doesn't use the aforementioned
+Sacruda uses an older version of the package that doesn't use the aforementioned
 module alias. Currently, the fix is to remove the `^` in the version of that
 package and it should run afterwards.
 

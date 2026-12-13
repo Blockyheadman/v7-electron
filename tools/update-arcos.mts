@@ -133,7 +133,7 @@ async function setupTmpRepo(tmpPath: fs.PathLike) {
 async function runGitClone(options: BuildOpts, tmpPath: fs.PathLike) {
     const code = await runCommand(
         'git',
-        ['clone', 'https://github.com/Izk-ArcOS/v7.git', './tmp'],
+        ['clone', 'https://github.com/Sacruda/v7.git', './tmp'],
         undefined,
         (err) => {
             console.error("Failed to start 'git'. Is it installed?");
@@ -390,7 +390,7 @@ Try running this with your package manager.\n`
 
 const options = program
     .name('yarn update-arcos')
-    .description("Updates ArcOS and it's dependencies for v7-Electron.")
+    .description("Updates Sacruda and it's dependencies for v7-Electron.")
     .option('-p, --package-manager <package-manager>', 'Sets the package manager to use.')
     .option(
         '--au, --accept-deps-upgrade',
@@ -424,8 +424,8 @@ const options = program
         false
     )
     .option(
-        '-s, --source <arcos-source-dir>',
-        'Optionally grab ArcOS source from a local folder instead of cloning it.'
+        '-s, --source <sacruda-source-dir>',
+        'Optionally grab Sacruda source from a local folder instead of cloning it.'
     )
     .option('-d, --debug', 'Enables debug printing.', false)
     .version('1.1.0', '-v, --ver', 'Outputs the current version.')
@@ -465,7 +465,7 @@ if (!options.source) {
 } else {
     if (!fs.existsSync(resolve(options.source, 'package.json'))) {
         console.error(`Couldn't find a package.json file.
-Are you pointing to an ArcOS source directory?`);
+Are you pointing to an Sacruda source directory?`);
         process.exit(-1);
     }
 

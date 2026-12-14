@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { electronAPI } from '@electron-toolkit/preload';
 import { Notification as ArcNotification } from '../main/types/arcos';
+import { NotificationButton as v7NotificationButton } from '../main/types/v7-electron';
 
 // Custom APIs for renderer
 const api = {};
@@ -21,6 +22,12 @@ if (process.contextIsolated) {
                 ipcRenderer.send('maximize-window');
             },
             sendNotification: (data: ArcNotification) => {
+                (data.buttons as v7NotificationButton[] | undefined) =
+                    data.buttons?.map<v7NotificationButton>((val) => ({
+                        caption: val.caption,
+                        suggested: val.suggested
+                    }));
+
                 ipcRenderer.send('send-notification', data);
             },
             updateIconProgress: (progress: number, max: number) => {

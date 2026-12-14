@@ -1,8 +1,8 @@
-import { app, shell, BrowserWindow, screen, ipcMain, Notification } from 'electron';
-import path, { join } from 'path';
+import { app, shell, BrowserWindow, ipcMain, Notification } from 'electron';
+import { join } from 'path';
 import { electronApp, is } from '@electron-toolkit/utils';
 import icon from '../../resources/icon.png?asset';
-import { Notification as ArcNotification } from './types/arcos';
+import { Notification as v7Notification } from './types/v7-electron';
 
 const partition = 'persist:ReArcv7Electron';
 
@@ -32,17 +32,20 @@ function maximizeWindow(event: Electron.IpcMainEvent): void {
     }
 }
 
-function sendNotification(_event: Electron.IpcMainEvent, data: ArcNotification): void {
-    console.debug(data);
+function sendNotification(event: Electron.IpcMainEvent, data: v7Notification): void {
+    const mainWindow = BrowserWindow.fromWebContents(event.sender);
 
     const notif = new Notification({
         title: data.title,
         body: data.message,
-        icon: path.resolve(__dirname, '..', '..', 'resources', 'icon.png')
+        icon: icon
     });
 
-    if (data.timeout) setTimeout(() => notif.close(), data.timeout);
-    else notif.timeoutType = 'never';
+    notif.on('click', () => {
+        mainWindow?.focus();
+    });
+
+    if (!data.timeout) notif.timeoutType = 'never';
 
     notif.show();
 }

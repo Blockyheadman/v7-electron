@@ -9,3 +9,9 @@ export interface Notification {
     deleted?: boolean;
     className?: string;
 }
+
+export interface ErrorButton {
+    caption: string;
+    action: () => void;
+    suggested?: boolean;
+}

@@ -54,6 +54,41 @@ $ yarn
 $ yarn update-arcos
 ```
 
+### Updating
+
+Depending on how you're updating, it's as simple as running:
+
+```bash
+$ yarn update-arcos
+```
+
+But in some cases, you might run into package version conflicts:
+
+```log
+conflict found for package 'pkgName'.
+local version:    pkgName@^1.2.3
+incoming version: pkgName@^2.3.4
+Would you like to upgrade the local package? ([y]es/[n]o):
+```
+
+These can be handled manually, like through the example above,
+or they can be automatically handled with a few different commandline
+options with their explanations below:
+
+```
+--au, --accept-deps-upgrade:
+Accepts dependency upgrade confirmation when conflicts occur.
+
+--du, --decline-deps-upgrade:
+Declines dependency upgrade confirmation when conflicts occur.
+
+--ad, --accept-deps-downgrade:
+Accepts dependency downgrade confirmation when conflicts occur.
+
+--dd, --decline-deps-downgrade:
+Declines dependency downgrade confirmation when conflicts occur.
+```
+
 ### Development
 
 ```bash

@@ -4,7 +4,6 @@ import { electronApp, is } from '@electron-toolkit/utils';
 import icon from '../../resources/icon.png?asset';
 import { Notification as ArcNotification } from './types/arcos';
 
-const nativeMode = process.argv.includes('--native');
 const partition = 'persist:ReArcv7Electron';
 
 let hasElectronIntegration = false;
@@ -101,11 +100,7 @@ function createWindow(): void {
         fullscreenable: true,
         autoHideMenuBar: true,
         ...(process.platform === 'linux' ? { icon } : {}),
-        ...(nativeMode || removeFrame ? { titleBarStyle: 'hidden' } : { titleBarStyle: 'default' }),
-        // ...(!nativeMode && removeFrame && process.platform === 'win32' ? { frame: false } : {}),
-        // ...(!nativeMode && removeFrame && process.platform === 'win32'
-        //     ? { transparent: true }
-        //     : {}),
+        ...(removeFrame ? { titleBarStyle: 'hidden' } : { titleBarStyle: 'default' }),
         webPreferences: {
             preload: join(__dirname, '../preload/index.js'),
             sandbox: false,
@@ -131,15 +126,11 @@ function createWindow(): void {
     // mainWindow.webContents.openDevTools();
 
     const toggleFullscreen = () => {
-        if (!nativeMode) {
-            mainWindow.setFullScreen(!mainWindow.isFullScreen());
-        }
+        mainWindow.setFullScreen(!mainWindow.isFullScreen());
     };
 
     const toggleDevTools = () => {
-        if (!nativeMode) {
-            mainWindow.webContents.toggleDevTools();
-        }
+        mainWindow.webContents.toggleDevTools();
     };
 
     mainWindow.on('close', (event: Electron.Event) => {
@@ -202,13 +193,6 @@ function createWindow(): void {
     });
 
     mainWindow.on('ready-to-show', () => {
-        if (nativeMode) {
-            const { width, height } = screen.getPrimaryDisplay().workAreaSize;
-            mainWindow.setSize(width, height);
-            mainWindow.setPosition(0, 0);
-            mainWindow.setFullScreen(true);
-        }
-
         mainWindow.show();
     });
 
